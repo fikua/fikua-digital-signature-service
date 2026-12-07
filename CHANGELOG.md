@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-07
+
 ### Changed
 - nimbus-jose-jwt 10.11. Gradle 9.9.3, in the wrapper and in the image build stage
   (the image built with 9.8.2). Shared CI workflows (fikua-ci-workflows) v1.3.0.
