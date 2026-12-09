@@ -86,9 +86,10 @@ tasks.named('jacocoTestReport') {
 }
 
 group = 'com.fikua'
-// The release version: the v<version> tag must match it (checked below), and it
-// becomes the jar's version and the telemetry's service.version (build-info).
-version = '0.12.2'
+// The release version comes from the vX.Y.Z tag: the image build passes it
+// as -PreleaseVersion (Dockerfile, VERSION). It becomes the jar's version and
+// the telemetry's service.version (build-info). Other builds are 0.0.0-dev.
+version = providers.gradleProperty('releaseVersion').getOrElse('0.0.0-dev')
 
 java {
     toolchain {
@@ -149,18 +150,4 @@ springBoot {
     // service.version from it.
     buildInfo()
 }
-
-// A release tag must carry this build's version, so the image, its logs and its
-// telemetry agree on it.
-tasks.register('checkReleaseVersion') {
-    def refType = providers.environmentVariable('GITHUB_REF_TYPE').getOrElse('')
-    def refName = providers.environmentVariable('GITHUB_REF_NAME').getOrElse('')
-    def expected = "v${project.version}"
-    doLast {
-        if (refType == 'tag' && refName != expected) {
-            throw new GradleException("tag ${refName} does not match build.gradle version ${expected}")
-        }
-    }
-}
-tasks.named('build') { dependsOn 'checkReleaseVersion' }
 
