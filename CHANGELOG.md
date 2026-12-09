@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-09
+
+### Security
+- The image upgrades every Alpine package of the Temurin base. It fixes CVE-2026-107494 and
+  CVE-2026-124709 (openssl) and CVE-2026-140044 (busybox), which the upstream image still has.
+
 ## [0.12.1] - 2026-12-07
 
 ### Changed

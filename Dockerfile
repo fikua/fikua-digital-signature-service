@@ -15,7 +15,12 @@ RUN mkdir /training && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P
 # exits; the JVM stores the classes it loaded and linked, and the start reads
 # them instead of doing that work again. Built per architecture (the cache is
 # tied to the JVM and the platform), from the same base image as the final stage.
-FROM eclipse-temurin:25-jre-alpine AS aot
+# The upstream image lags behind Alpine's security fixes (openssl and busybox in
+# 2026-12): both stages start from the base with every Alpine package upgraded.
+FROM eclipse-temurin:25-jre-alpine AS base
+RUN apk upgrade --no-cache
+
+FROM base AS aot
 WORKDIR /app
 COPY --from=build /workspace/build/libs/*.jar /tmp/dss.jar
 RUN java -Djarmode=tools -jar /tmp/dss.jar extract --destination /app && rm /tmp/dss.jar
@@ -30,7 +35,7 @@ RUN for v in $(env | sed -n 's/^\(OTEL_[A-Z_]*\)=.*/\1/p'); do unset "$v"; done;
     DSS_USERS_0_CREDENTIALS_0_CERTIFICATE_KEY_PATH=file:/training/key.pem \
     java -XX:AOTCacheOutput=/app/dss.aot -Dspring.context.exit=onRefresh -jar /app/dss.jar
 
-FROM eclipse-temurin:25-jre-alpine
+FROM base
 # uid/gid 65532, the distroless "nonroot" every Fikua image runs as: the
 # platform writes secret files as root:65532 0640 (fikua-docs conv-deployment.md).
 RUN addgroup -S -g 65532 nonroot && adduser -S -u 65532 -G nonroot nonroot \
