@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- The release version comes from the `vX.Y.Z` tag, not from `build.gradle`.
+- A scheduled workflow releases a patch version every Monday when `main` changed or the
+  image has fixable HIGH/CRITICAL OS findings. Its GitHub release carries the notes; this
+  file keeps the changes written by hand.
+
 ## [0.12.2] - 2026-12-09
 
 ### Security

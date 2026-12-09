@@ -5,7 +5,9 @@ WORKDIR /workspace
 COPY build.gradle settings.gradle ./
 COPY gradle ./gradle
 COPY src ./src
-RUN gradle bootJar --no-daemon
+# The release version (image-release.yml passes it on a vX.Y.Z build).
+ARG VERSION=0.0.0-dev
+RUN gradle bootJar --no-daemon -PreleaseVersion="$VERSION"
 # A throwaway P-256 credential for the AOT training run below; it never
 # reaches the final image.
 RUN mkdir /training && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \

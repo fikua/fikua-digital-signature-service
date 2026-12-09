@@ -1,0 +1,54 @@
+name: Scheduled release
+
+# A patch release every Monday when one is needed (fikua-ci-workflows,
+# "Scheduled release"): main changed since the last vX.Y.Z, or that image has
+# fixable HIGH/CRITICAL OS findings. Renovate in fikua-platform-iac then
+# merges the new version, which deploys it.
+on:
+  schedule:
+    - cron: '0 6 * * 1'  # Monday 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    permissions:
+      contents: read
+      packages: read
+    uses: fikua/fikua-ci-workflows/.github/workflows/release-check.yml@eaff889c7ca0d9eedcef2732be572bdaa7011f26  # v1.4.0
+    with:
+      image: fikua-digital-signature-service
+
+  test:
+    needs: check
+    if: needs.check.outputs.version != ''
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: fikua/fikua-ci-workflows/.github/workflows/java-ci.yml@eaff889c7ca0d9eedcef2732be572bdaa7011f26  # v1.4.0
+    with:
+      gradle-tasks: build
+      sonar: false
+
+  image:
+    needs: [check, test]
+    permissions:
+      contents: read
+      packages: write
+    uses: fikua/fikua-ci-workflows/.github/workflows/image-release.yml@eaff889c7ca0d9eedcef2732be572bdaa7011f26  # v1.4.0
+    with:
+      image: fikua-digital-signature-service
+      version: ${{ needs.check.outputs.version }}
+    secrets:
+      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+      DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
+
+  release:
+    needs: [check, image]
+    permissions:
+      contents: write
+    uses: fikua/fikua-ci-workflows/.github/workflows/github-release.yml@eaff889c7ca0d9eedcef2732be572bdaa7011f26  # v1.4.0
+    with:
+      version: ${{ needs.check.outputs.version }}

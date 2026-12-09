@@ -68,8 +68,11 @@ config.
 - **Repo:** `github.com/fikua/fikua-digital-signature-service` (public, Apache-2.0).
 - **CI:** `.github/workflows/ci.yml` (shared workflows) publishes `latest`
   and `sha-<short>` on push to `main`, and `X.Y.Z` on `v*.*.*` tags.
+- **Version:** the tag is the release (`VERSION` build arg → `-PreleaseVersion`);
+  never write it in `build.gradle`. `release.yml` releases a patch every Monday
+  when one is needed.
 - **VPS:** never deployed from here. `fikua-platform-iac/projects/fikua-digital-signature-service/compose.yaml`
-  pins the release; Dependabot there proposes new ones (fikua-docs ADR 0019).
+  pins the release; Renovate there merges new patches (fikua-docs ADR 0019).
   Public endpoint: `dss.fikua.com`.
 
 ## Certificates — never bake into the image
