@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Environment `ohvea` for the users of Fikua Ohvea, apart from EUDIStack's DEV, STG and PRO
+  (migration V3).
+
 ### Changed
 - The release version comes from the `vX.Y.Z` tag, not from `build.gradle`.
 - A scheduled workflow releases a patch version every Monday when `main` changed or the
