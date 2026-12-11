@@ -106,8 +106,8 @@ public class CscV2Controller {
                 new InfoResponse.SignAlgorithms(List.of(Es256.SIGNATURE_OID)),
                 List.of("PDF", "JSON"),
                 new InfoResponse.SignatureFormats(
-                        List.of("C", "J"),
-                        List.of(List.of("Detached"), List.of("Enveloping")),
+                        List.of("C", "J", "X"),
+                        List.of(List.of("Detached"), List.of("Enveloping"), List.of("Enveloped")),
                         false),
                 List.of("AdES-B-B")
         ));

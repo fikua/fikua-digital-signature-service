@@ -17,6 +17,13 @@ import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
+import eu.europa.esig.dss.xades.XAdESSignatureParameters;
+import eu.europa.esig.dss.xades.signature.XAdESService;
+import eu.europa.esig.dss.xades.tsl.TrustedListV5SignatureParametersBuilder;
+import eu.europa.esig.dss.xades.tsl.TrustedListV6SignatureParametersBuilder;
+import eu.europa.esig.dss.xml.utils.DomUtils;
+import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -33,7 +40,7 @@ import java.util.Locale;
  *       ES256 with the signature in ASN.1 DER, as before. Any other hash
  *       algorithm is refused ({@link Es256}).</li>
  *   <li>{@code signDoc}: an AdES signature of the document, JAdES (J) or CAdES
- *       (C), baseline B. Without a {@code signature_format} the raw signature
+ *       (C) or XAdES (X, enveloped), baseline B. Without a {@code signature_format} the raw signature
  *       of the document is returned, as before.</li>
  * </ul>
  */
@@ -45,7 +52,8 @@ public class SigningService {
         /** No signature_format: the raw signature of the document (legacy). */
         RAW,
         JADES,
-        CADES;
+        CADES,
+        XADES;
 
         static SignatureFormat of(String value) {
             if (value == null || value.isBlank()) {
@@ -54,7 +62,8 @@ public class SigningService {
             return switch (value.trim().toUpperCase(Locale.ROOT)) {
                 case "J" -> JADES;
                 case "C" -> CADES;
-                default -> throw new InvalidRequestException("Unsupported signature_format: only J and C");
+                case "X" -> XADES;
+                default -> throw new InvalidRequestException("Unsupported signature_format: only J, C and X");
             };
         }
     }
@@ -67,6 +76,11 @@ public class SigningService {
 
     private final JAdESService jades = new JAdESService(new CommonCertificateVerifier());
     private final CAdESService cades = new CAdESService(new CommonCertificateVerifier());
+    private final XAdESService xades = new XAdESService(new CommonCertificateVerifier());
+
+    /** ETSI TS 119 612: the root of a Trusted List. */
+    private static final String TL_NAMESPACE = "http://uri.etsi.org/02231/v2#";
+    private static final String TL_ROOT = "TrustServiceStatusList";
 
     /** signHash: each hash signed with the credential's key; Base64 results (CSC). */
     public List<String> signHashes(List<String> hashesBase64, String hashAlgorithmOid,
@@ -120,7 +134,68 @@ public class SigningService {
                 var value = sign(cades.getDataToSign(toSign, parameters), credential);
                 yield new SignedDocument(null, base64(bytes(cades.signDocument(toSign, parameters, value))));
             }
+            case XADES -> {
+                requireBaselineB(conformanceLevel);
+                var toSign = new InMemoryDocument(document);
+                var parameters = xadesParameters(toSign, credential);
+                var value = sign(xades.getDataToSign(toSign, parameters), credential);
+                yield new SignedDocument(base64(bytes(xades.signDocument(toSign, parameters, value))), null);
+            }
         };
+    }
+
+    /**
+     * XAdES-B enveloped. A Trusted List (root {@code TrustServiceStatusList} in the TS 119 612
+     * namespace) gets EU DSS's Trusted List profile (clause B.1: enveloped-signature and exclusive
+     * canonicalization transforms over the whole root); any other XML a plain enveloped signature.
+     * Anything that is not well-formed XML, or has a DOCTYPE, is refused.
+     */
+    private static XAdESSignatureParameters xadesParameters(DSSDocument document, CredentialService.Credential credential) {
+        var root = parseXml(document).getDocumentElement();
+        var certificate = new CertificateToken(credential.leaf());
+        XAdESSignatureParameters parameters;
+        if (TL_ROOT.equals(root.getLocalName()) && TL_NAMESPACE.equals(root.getNamespaceURI())) {
+            // TSLVersionIdentifier 5 is the older TS 119 612 (XAdES 1.3.2); 6 and later use EN 319 132.
+            parameters = tlVersion(root) == 5
+                    ? new TrustedListV5SignatureParametersBuilder(certificate, document)
+                            .setReferenceDigestAlgorithm(DEFAULT_DIGEST).setDigestAlgorithm(DEFAULT_DIGEST).build()
+                    : new TrustedListV6SignatureParametersBuilder(certificate, document)
+                            .setReferenceDigestAlgorithm(DEFAULT_DIGEST).setDigestAlgorithm(DEFAULT_DIGEST).build();
+        } else {
+            parameters = new XAdESSignatureParameters();
+            parameters.setSignatureLevel(SignatureLevel.XAdES_BASELINE_B);
+            parameters.setSignaturePackaging(SignaturePackaging.ENVELOPED);
+            parameters.setDigestAlgorithm(DEFAULT_DIGEST);
+            parameters.setSigningCertificate(certificate);
+        }
+        parameters.setCertificateChain(credential.certificateChain().stream().map(CertificateToken::new).toList());
+        return parameters;
+    }
+
+    private static Document parseXml(DSSDocument document) {
+        try {
+            // DomUtils disables DOCTYPE and external entities.
+            return DomUtils.buildDOM(document);
+        } catch (RuntimeException _) {
+            throw new InvalidRequestException("The document is not well-formed XML (a DOCTYPE is not allowed)");
+        }
+    }
+
+    private static int tlVersion(org.w3c.dom.Element root) {
+        for (Node child = root.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (TL_NAMESPACE.equals(child.getNamespaceURI()) && "SchemeInformation".equals(child.getLocalName())) {
+                for (Node field = child.getFirstChild(); field != null; field = field.getNextSibling()) {
+                    if ("TSLVersionIdentifier".equals(field.getLocalName())) {
+                        try {
+                            return Integer.parseInt(field.getTextContent().trim());
+                        } catch (NumberFormatException _) {
+                            return 0;
+                        }
+                    }
+                }
+            }
+        }
+        return 0;
     }
 
     private static SignatureValue sign(ToBeSigned data, CredentialService.Credential credential) {
