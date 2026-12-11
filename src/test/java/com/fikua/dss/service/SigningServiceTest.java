@@ -31,6 +31,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -117,6 +118,69 @@ class SigningServiceTest {
         assertValid(Base64.getDecoder().decode(signed.signatureObject()), SignatureLevel.CAdES_BASELINE_B);
     }
 
+    private static final String TL = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <TrustServiceStatusList xmlns="http://uri.etsi.org/02231/v2#" Id="tl-1" TSLTag="http://uri.etsi.org/19612/TSLTag">
+              <SchemeInformation>
+                <TSLVersionIdentifier>%d</TSLVersionIdentifier>
+                <TSLSequenceNumber>1</TSLSequenceNumber>
+              </SchemeInformation>
+            </TrustServiceStatusList>
+            """;
+
+    @Test
+    void signDocXadesOfATrustedListIsAnEnvelopedXadesBaselineBInTheRoot() throws Exception {
+        for (var version : List.of(5, 6)) {
+            var signed = service.signDocument(TL.formatted(version).getBytes(StandardCharsets.UTF_8), "X", "AdES-B-B", ec);
+
+            assertNotNull(signed.documentWithSignature());
+            assertNull(signed.signatureObject());
+            var xml = Base64.getDecoder().decode(signed.documentWithSignature());
+            var diagnostic = assertValidXades(xml);
+            var signingCertificate = diagnostic.getSignatureById(diagnostic.getFirstSignatureId()).getSigningCertificate();
+            assertEquals(ec.certificateChain().getFirst().getSerialNumber(),
+                    new java.math.BigInteger(signingCertificate.getSerialNumber()));
+
+            var root = parse(xml).getDocumentElement();
+            assertEquals("TrustServiceStatusList", root.getLocalName());
+            var signatures = root.getElementsByTagNameNS(DSIG, "Signature");
+            assertEquals(1, signatures.getLength());
+            assertSame(root, signatures.item(0).getParentNode(), "enveloped in the root");
+            var reference = root.getElementsByTagNameNS(DSIG, "Reference").item(0);
+            assertEquals("", reference.getAttributes().getNamedItem("URI").getNodeValue(), "the whole document");
+            var transforms = ((org.w3c.dom.Element) reference).getElementsByTagNameNS(DSIG, "Transform");
+            assertEquals(2, transforms.getLength());
+            assertEquals(DSIG + "enveloped-signature", transforms.item(0).getAttributes().getNamedItem("Algorithm").getNodeValue());
+            assertEquals("http://www.w3.org/2001/10/xml-exc-c14n#", transforms.item(1).getAttributes().getNamedItem("Algorithm").getNodeValue());
+            var c14n = root.getElementsByTagNameNS(DSIG, "CanonicalizationMethod").item(0);
+            assertEquals("http://www.w3.org/2001/10/xml-exc-c14n#", c14n.getAttributes().getNamedItem("Algorithm").getNodeValue());
+        }
+    }
+
+    @Test
+    void signDocXadesOfOtherXmlIsAPlainEnvelopedSignature() throws Exception {
+        var xml = "<invoice xmlns=\"urn:example\"><total>10</total></invoice>".getBytes(StandardCharsets.UTF_8);
+        var signed = service.signDocument(xml, "X", null, ec);
+
+        var out = Base64.getDecoder().decode(signed.documentWithSignature());
+        assertValidXades(out);
+        var root = parse(out).getDocumentElement();
+        assertEquals("invoice", root.getLocalName());
+        assertEquals(1, root.getElementsByTagNameNS(DSIG, "Signature").getLength());
+    }
+
+    @Test
+    void signDocXadesRefusesNonXmlAndDoctypes() {
+        assertThrows(InvalidRequestException.class, () -> service.signDocument(DATA, "X", null, ec));
+        var xxe = "<?xml version=\"1.0\"?><!DOCTYPE d [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><d>&x;</d>"
+                .getBytes(StandardCharsets.UTF_8);
+        assertThrows(InvalidRequestException.class, () -> service.signDocument(xxe, "X", null, ec));
+        var doctype = "<!DOCTYPE d><d/>".getBytes(StandardCharsets.UTF_8);
+        assertThrows(InvalidRequestException.class, () -> service.signDocument(doctype, "X", null, ec));
+        var tl = TL.formatted(6).getBytes(StandardCharsets.UTF_8);
+        assertThrows(InvalidRequestException.class, () -> service.signDocument(tl, "X", "AdES-B-T", ec));
+    }
+
     @Test
     void signDocWithoutFormatKeepsTheRawSignature() throws Exception {
         var signed = service.signDocument(DATA, null, null, ec);
@@ -159,6 +223,25 @@ class SigningServiceTest {
         assertNotNull(id, "one signature");
         assertTrue(diagnostic.isBLevelTechnicallyValid(id), "signature value and references intact");
         assertEquals(level, diagnostic.getSignatureFormat(id));
+    }
+
+    private static final String DSIG = "http://www.w3.org/2000/09/xmldsig#";
+
+    private static org.w3c.dom.Document parse(byte[] xml) throws Exception {
+        var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        return factory.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(xml));
+    }
+
+    private static eu.europa.esig.dss.diagnostic.DiagnosticData assertValidXades(byte[] xml) {
+        var validator = SignedDocumentValidator.fromDocument(new InMemoryDocument(xml));
+        validator.setCertificateVerifier(new CommonCertificateVerifier());
+        var diagnostic = validator.validateDocument().getDiagnosticData();
+        var id = diagnostic.getFirstSignatureId();
+        assertNotNull(id, "one signature");
+        assertTrue(diagnostic.isBLevelTechnicallyValid(id), "signature value and references intact");
+        assertEquals(SignatureLevel.XAdES_BASELINE_B, diagnostic.getSignatureFormat(id));
+        return diagnostic;
     }
 
     private static String b64url(byte[] value) {

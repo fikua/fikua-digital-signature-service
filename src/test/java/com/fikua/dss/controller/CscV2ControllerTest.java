@@ -60,6 +60,7 @@ class CscV2ControllerTest extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.specs").value("2.1.0.1"))
                 .andExpect(jsonPath("$.signature_formats").exists())
+                .andExpect(jsonPath("$.signature_formats.formats", org.hamcrest.Matchers.contains("C", "J", "X")))
                 .andExpect(jsonPath("$.conformance_levels").isArray())
                 .andExpect(jsonPath("$.methods", org.hamcrest.Matchers.hasItem("signatures/signDoc")));
     }
@@ -210,6 +211,21 @@ class CscV2ControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    void signDocXadesReturnsTheSignedXmlDocument() throws Exception {
+        mockMvc.perform(signDoc("X", "<d xmlns=\"urn:example\"/>"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.DocumentWithSignature[0]").exists())
+                .andExpect(jsonPath("$.SignatureObject").doesNotExist());
+    }
+
+    @Test
+    void signDocXadesRefusesADocumentThatIsNotXml() throws Exception {
+        mockMvc.perform(signDoc("X"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invalid_request"));
+    }
+
+    @Test
     void signDocWithoutFormatKeepsBothFields() throws Exception {
         mockMvc.perform(signDoc(null))
                 .andExpect(status().isOk())
@@ -225,7 +241,11 @@ class CscV2ControllerTest extends IntegrationTestBase {
     }
 
     private org.springframework.test.web.servlet.RequestBuilder signDoc(String format) throws Exception {
-        var docB64 = Base64.getEncoder().encodeToString("a tiny document".getBytes());
+        return signDoc(format, "a tiny document");
+    }
+
+    private org.springframework.test.web.servlet.RequestBuilder signDoc(String format, String content) throws Exception {
+        var docB64 = Base64.getEncoder().encodeToString(content.getBytes());
         var req = new SignDocRequest("mock-credential-001", "eu_eidas_qes", issueSad(),
                 null,
                 List.of(new Document(docB64, format, "AdES-B-B", null, null)),

@@ -48,7 +48,7 @@ v1 has no `signDoc` endpoint — it is not defined by the 1.0.3.0 spec.
 | POST   | `/csc/v2/credentials/info`      | Credential and certificate info (`auth` object) |
 | POST   | `/csc/v2/credentials/authorize` | Get SAD using `authData: [{id, value}]` array |
 | POST   | `/csc/v2/signatures/signHash`   | Sign pre-computed hash(es) (`hashes` + `hashAlgorithmOID`) |
-| POST   | `/csc/v2/signatures/signDoc`    | Sign document(s) — v2 only: JAdES (`J`) or CAdES (`C`), baseline B |
+| POST   | `/csc/v2/signatures/signDoc`    | Sign document(s) — v2 only: JAdES (`J`), CAdES (`C`) or XAdES (`X`), baseline B |
 
 ### CSC v1 vs v2 contract divergences
 
@@ -67,7 +67,7 @@ Signing uses the European Commission's DSS libraries (`dss-token`, `dss-jades`, 
 
 - **ES256 only** (ECDSA P-256 with SHA-256, the algorithm HAIP requires): every credential's key must be EC P-256, or the service does not start.
 - **signHash**: the credential's key signs the client's SHA-256 digest (`SignatureTokenConnection.signDigest`); the signature is ASN.1 DER. `hashAlgorithmOID` (v2) or `hashAlgo` (v1) must be SHA-256 (`2.16.840.1.101.3.4.2.1`) or absent; anything else, or a hash that is not 32 bytes, answers 400.
-- **signDoc**, `documents` mode: `signature_format` `J` returns an enveloping JAdES-B-B (compact JWS) in `DocumentWithSignature`; `C` a detached CAdES-B-B in `SignatureObject`. Only `AdES-B-B` is produced (no timestamps). Without `signature_format`, the raw signature of the document in both fields (the pre-0.7.0 behaviour). `P` and `X` answer 400.
+- **signDoc**, `documents` mode: `signature_format` `J` returns an enveloping JAdES-B-B (compact JWS) in `DocumentWithSignature`; `C` a detached CAdES-B-B in `SignatureObject`; `X` an enveloped XAdES-B-B of an XML document in `DocumentWithSignature`. An ETSI TS 119 612 Trusted List (root `TrustServiceStatusList`) gets the signature that clause B.1 of the TS requires (EU DSS's Trusted List profile: whole-document reference with the enveloped-signature and exclusive canonicalization transforms); any other XML a plain enveloped signature, and a document that is not well-formed XML or has a DOCTYPE answers 400. Only `AdES-B-B` is produced (no timestamps). Without `signature_format`, the raw signature of the document in both fields (the pre-0.7.0 behaviour). `P` answers 400.
 - **signDoc**, `documentDigests` mode: signed as in signHash.
 
 The reference OpenAPI specs are bundled in this repo at [`csc_openapi_1.0.3.0.json`](csc_openapi_1.0.3.0.json) and [`csc_openapi_2.1.0.1.yaml`](csc_openapi_2.1.0.1.yaml). The published v2.1.0.1 spec has internal inconsistencies between `required` lists and `properties` blocks (e.g. `input-signatures-signhash.required` lists `hash` but `properties` only defines `hashes`); this implementation follows `properties` consistently.
@@ -268,7 +268,7 @@ Spec is at [`/v3/api-docs`](http://localhost:9090/v3/api-docs); the interactive 
 
 - Java 25 (Gradle toolchain)
 - Spring Boot 4.2 + Spring Boot Actuator
-- EU DSS 6.5.1 (signatures: token, JAdES, CAdES)
+- EU DSS 6.5.1 (signatures: token, JAdES, CAdES, XAdES)
 - BouncyCastle 1.87 (key loading, through DSS)
 - Nimbus JOSE+JWT 10.10 (access token validation)
 - springdoc-openapi 3.2 (OpenAPI + Swagger UI)

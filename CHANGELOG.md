@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `signDoc` with `signature_format` `X` signs an XML document with an enveloped XAdES-B-B; for a
+  TS 119 612 Trusted List it applies EU DSS's Trusted List profile. `info` lists `X`.
 - Environment `ohvea` for the users of Fikua Ohvea, apart from EUDIStack's DEV, STG and PRO
   (migration V3).
 
