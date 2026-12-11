@@ -231,7 +231,7 @@ public class Administration {
             var environment = Environment.valueOf(String.valueOf(request.environment()).toUpperCase(Locale.ROOT));
             return new ManagedUser(request.clientId(), request.customer().strip(), environment, description, true);
         } catch (IllegalArgumentException _) {
-            throw new InvalidRequestException("environment must be local, dev, stg or pro");
+            throw new InvalidRequestException("environment must be local, dev, stg, pro or ohvea");
         }
     }
 

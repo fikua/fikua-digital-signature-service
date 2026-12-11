@@ -236,6 +236,15 @@ class AdminApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void aUserOfFikuaOhveaHasItsOwnEnvironment() throws Exception {
+        call(HttpMethod.POST, "/admin/v1/users", """
+                {"clientId":"sandbox-issuer-ohvea","customer":"Sandbox Issuer","environment":"ohvea"}""")
+                .andExpect(status().isCreated());
+        call(HttpMethod.GET, "/admin/v1/users/sandbox-issuer-ohvea", null)
+                .andExpect(jsonPath("$.environment").value("ohvea"));
+    }
+
+    @Test
     void ifTheUserCannotBeCreatedItsClientIsUndone() throws Exception {
         // Its first credential's id is taken by another user's.
         create("taken-dev");
